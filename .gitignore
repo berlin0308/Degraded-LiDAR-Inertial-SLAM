@@ -20,3 +20,10 @@ __pycache__
 **/.DS_Store
 DustDetection/Archive.zip
 DustDetection/*.pt
+
+.DS_Store
+**/.DS_Store
+DustDetection/Archive.zip
+DustDetection/*.pt
+BlockVisual_Folder/Archive.zip
+BlockVisual_Folder/*.pt
