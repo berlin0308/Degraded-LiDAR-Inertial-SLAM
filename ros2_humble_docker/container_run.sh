@@ -19,8 +19,8 @@ fi
 # Assign the arguments to variables for clarity
 CONTAINER_NAME="$1"
 IMAGE_NAME="$2"
-PROJECT_DIR="/path/to/your/superodom"
-DATASET_DIR="/path/to/your/dataset"
+PROJECT_DIR="/home/emma/ros2_ws/src"
+DATASET_DIR="/media/emma/data/SLAM"
 
 # Launch the nvidia-docker container with the provided image name and tag
 docker run --privileged -it \
@@ -29,6 +29,7 @@ docker run --privileged -it \
            -e NVIDIA_VISIBLE_DEVICES=all \
            --volume="$PROJECT_DIR:/root/ros2_ws/src" \
            --volume="$DATASET_DIR:/root/data" \
+           --volume="$DATASET_DIR:$DATASET_DIR" \
            --volume=/tmp/.X11-unix:/tmp/.X11-unix:rw \
            --net=host \
            --ipc=host \
