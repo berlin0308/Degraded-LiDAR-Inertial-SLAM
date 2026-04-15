@@ -3,7 +3,7 @@ import os
 from ament_index_python import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
-from launch.substitutions import LaunchConfiguration, PythonExpression
+from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 import launch_ros
 
@@ -49,6 +49,11 @@ def generate_launch_description():
         "sensor_frame_rot",
         default_value="sensor_rot",
     )
+    use_sim_time_arg = DeclareLaunchArgument(
+        "use_sim_time",
+        default_value="false",
+        description="Set true when playing a ros2 bag with: ros2 bag play <bag> --clock",
+    )
 
     feature_extraction_node = Node(
         package="super_odometry",
@@ -92,7 +97,10 @@ def generate_launch_description():
 
     
     return LaunchDescription([
-        launch_ros.actions.SetParameter(name='use_sim_time', value='false'),
+        use_sim_time_arg,
+        launch_ros.actions.SetParameter(
+            name="use_sim_time", value=LaunchConfiguration("use_sim_time")
+        ),
         config_path_arg,
         calib_path_arg,
         odom_topic_arg,

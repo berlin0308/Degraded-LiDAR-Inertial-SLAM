@@ -2,7 +2,7 @@
 // Created by shibo zhao on 2020-09-27.
 //
 #include "super_odometry/ImuPreintegration/imuPreintegration.h"
-
+#include <boost/shared_ptr.hpp>
 
 namespace super_odometry {
 
@@ -56,7 +56,8 @@ namespace super_odometry {
             ProjectName+"/imuodom_path", 1);
         
         // set relevant parameter
-        std::shared_ptr<gtsam::PreintegrationParams> p = gtsam::PreintegrationParams::MakeSharedU(config_.imuGravity);
+        boost::shared_ptr<gtsam::PreintegrationParams> p =
+            gtsam::PreintegrationParams::MakeSharedU(config_.imuGravity);
         
         p->accelerometerCovariance =
                 gtsam::Matrix33::Identity(3, 3) * pow(config_.imuAccNoise, 2); // acc white noise in continuous
@@ -546,7 +547,19 @@ namespace super_odometry {
     
     // 1. Pre-process IMU data
     sensor_msgs::msg::Imu thisImu = imuConverter(*imu_raw);
-    assert(imu_raw->linear_acceleration.x != thisImu.linear_acceleration.x);
+    // Synthetic or static IMU streams can legitimately keep identical values for long periods.
+    // Guard only against invalid numbers, rather than asserting inequality.
+    if (!std::isfinite(thisImu.linear_acceleration.x) ||
+        !std::isfinite(thisImu.linear_acceleration.y) ||
+        !std::isfinite(thisImu.linear_acceleration.z) ||
+        !std::isfinite(thisImu.angular_velocity.x) ||
+        !std::isfinite(thisImu.angular_velocity.y) ||
+        !std::isfinite(thisImu.angular_velocity.z)) {
+        RCLCPP_WARN(this->get_logger(),
+                    "Skip invalid IMU sample (non-finite value) at t=%.9f",
+                    imu_raw->header.stamp.sec + imu_raw->header.stamp.nanosec * 1e-9);
+        return;
+    }
 
     // 2. Handle IMU initialization for LIVOX sensor
     if (!handleIMUInitialization(imu_raw, thisImu)) {

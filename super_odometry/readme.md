@@ -30,3 +30,6 @@ timespan x        y        z      roll     pitch     yaw
 
 ## Test Bag file
 https://drive.google.com/drive/u/0/folders/1R8Tx8nLDC184gjUaMPZjTiklIhsH7RLV
+
+## Evaluation and metrics (repo inventory)
+See [`../script/SUPER_ODOMETRY_EVALUATION.md`](../script/SUPER_ODOMETRY_EVALUATION.md) for published topics, scripts (`save_superodom_stats*`, `save_benchmark_result.py`, Rerun), block-lidar (MILL19) usage, and suggested metrics with/without ground truth.

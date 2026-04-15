@@ -1,3 +1,6 @@
+# RGB + LiDAR bags: super_odometry nodes only subscribe to laser_topic and imu_topic.
+# Set these to match `ros2 bag info <bag>`. Camera/image topics are unused here
+# (optional: script/visualizers/rerun_visualizer.py for RGB in Rerun).
 /**:
   ros__parameters:
     imu_topic: "/imu/data"

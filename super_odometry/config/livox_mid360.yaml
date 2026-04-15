@@ -1,3 +1,5 @@
+# RGB + LiDAR bags: only laser_topic and imu_topic are used by super_odometry.
+# Match topics to `ros2 bag info`. Image topics are ignored by these nodes.
 /**:
   ros__parameters:
     imu_topic: "/imu/data"

@@ -1,7 +1,16 @@
 #!/usr/bin/env python3
+# Headless web viewer: set RERUN_WEB_VIEWER=1 (see run_rerun_web_viewer.sh and rerun_vis._init_rerun_output).
+# Headless .rrd file: set RERUN_SAVE_RRD=/path/to/out.rrd (do not set RERUN_WEB_VIEWER); flush on exit via rr.disconnect().
+# Optional env: RERUN_POINTCLOUD_TOPIC, RERUN_ODOMETRY_TOPIC, RERUN_CAMERA_TOPIC
+#   (set RERUN_CAMERA_TOPIC empty or "off" to disable the Image subscription only).
+#   MILL19: /cmu_rc3/camera_1/image_raw
+#   RERUN_HIDE_RGB_PANEL=1 — omit the 2D RGB panel from the layout (default: panel is shown).
 
+import os
 import rclpy
 from rclpy.node import Node
+from rclpy.qos import QoSProfile, ReliabilityPolicy, HistoryPolicy
+from rclpy.qos import qos_profile_sensor_data
 import numpy as np
 import torch
 import rerun as rr
@@ -13,7 +22,6 @@ import sensor_msgs_py.point_cloud2 as pc2
 from sensor_msgs_py import point_cloud2
 
 import cv2
-from cv_bridge import CvBridge
 import random
 from rclpy.time import Duration, Time
 from sensor_msgs.msg import CameraInfo, Image, LaserScan, PointCloud2, PointField
@@ -24,11 +32,15 @@ from super_odometry_msgs.msg import OptimizationStats
 
 
 
-# Global configuration variables 
+# Global configuration variables (override with RERUN_* env)
 #=================================================
-POINTCLOUD_TOPIC = '/registered_scan'
-ODOMETRY_TOPIC = '/laser_odometry'
-CAMERA_TOPIC = '/camera/image_raw'
+POINTCLOUD_TOPIC = os.environ.get("RERUN_POINTCLOUD_TOPIC", "/registered_scan").strip() or "/registered_scan"
+ODOMETRY_TOPIC = os.environ.get("RERUN_ODOMETRY_TOPIC", "/laser_odometry").strip() or "/laser_odometry"
+_cam_raw = os.environ.get("RERUN_CAMERA_TOPIC", "/camera/image_raw").strip()
+CAMERA_TOPIC = None if _cam_raw.lower() in ("", "0", "off", "none", "false") else _cam_raw
+_hide_rgb_panel = os.environ.get("RERUN_HIDE_RGB_PANEL", "").strip().lower() in (
+    "1", "true", "yes", "on",
+)
 BASE_POINT_SIZE = 0.03        # Base point size
 
 # Point cloud downsampling and accumulation parameters
@@ -37,13 +49,24 @@ MAX_ACCUMULATED_POINTS = float('inf')  # Maximum number of accumulated points (i
 ACCUMULATE_FRAMES = True      # Whether to accumulate frames
 #=================================================
 
+# rosbag2 + many sensor nodes publish BEST_EFFORT; default RELIABLE subs get no data.
+
+
+def _reliable_qos(depth: int = 10) -> QoSProfile:
+    return QoSProfile(
+        depth=depth,
+        reliability=ReliabilityPolicy.RELIABLE,
+        history=HistoryPolicy.KEEP_LAST,
+    )
+
+
 class RosRerunVisualizer(Node):
     def print_topic_info(self):
         """Print information about the subscribed topics"""
         self.get_logger().info(f"Current topic configuration:")
         self.get_logger().info(f"  PointCloud topic: {POINTCLOUD_TOPIC}")
         self.get_logger().info(f"  Odometry topic:   {ODOMETRY_TOPIC}")
-        self.get_logger().info(f"  Camera topic:     {CAMERA_TOPIC}")
+        self.get_logger().info(f"  Camera topic:     {CAMERA_TOPIC or '(disabled)'}")
         self.get_logger().info(f"  Base point size:  {BASE_POINT_SIZE}")
         self.get_logger().info(f"Point cloud processing parameters:")
         self.get_logger().info(f"  Downsample factor:       {DOWNSAMPLE_FACTOR}")
@@ -69,43 +92,48 @@ class RosRerunVisualizer(Node):
         
         self.pointcloud_subscription = self.create_subscription(
             PointCloud2,
-            POINTCLOUD_TOPIC,  
+            POINTCLOUD_TOPIC,
             self.pointcloud_callback,
-            10)
-        
+            qos_profile_sensor_data,
+        )
+
         self.odometry_subscription = self.create_subscription(
             Odometry,
-            ODOMETRY_TOPIC,  
+            ODOMETRY_TOPIC,
             self.odometry_callback,
-            10)
-        
+            qos_profile_sensor_data,
+        )
+
         self.stats_subscription = self.create_subscription(
             OptimizationStats,
             '/super_odometry_stats',
             self.stats_callback,
-            10
+            _reliable_qos(10),
         )
-        
-        # Subscribe to the camera image topic
-        # self.image_subscription = self.create_subscription(
-        #     Image,
-        #     CAMERA_TOPIC,  
-        #     self.image_callback,
-        #     10)
-        
-        self.get_logger().info(f'ROS2 ReRun Visualizer initialized with topics: '
-                              f'PointCloud: {POINTCLOUD_TOPIC}, '
-                              f'Odometry: {ODOMETRY_TOPIC}, '
-                              f'Camera: {CAMERA_TOPIC}')
+
+        self.image_subscription = None
+        if CAMERA_TOPIC:
+            self.image_subscription = self.create_subscription(
+                Image,
+                CAMERA_TOPIC,
+                self.image_callback,
+                qos_profile_sensor_data,
+            )
+
+        self.get_logger().info(
+            f'ROS2 ReRun Visualizer initialized with topics: '
+            f'PointCloud: {POINTCLOUD_TOPIC}, '
+            f'Odometry: {ODOMETRY_TOPIC}, '
+            f'Camera subscribe: {CAMERA_TOPIC or "off"} '
+            f'(RGB panel: {"hidden" if _hide_rgb_panel else "shown"})'
+        )
         
         self.current_time = 0.001
         self.first_timestamp = None
         self.in_visualization = False
         
         self.path_poses = []
-        
-        self.bridge = CvBridge()
-        
+
         self.accumulated_points = []
         self.accumulated_colors = []
         self.trajectory_points = []
@@ -113,24 +141,31 @@ class RosRerunVisualizer(Node):
         self.current_pose_matrix = torch.eye(4, dtype=torch.float32)
         self.prev_pose = torch.eye(4, dtype=torch.float32)
     
-    def initialize_blueprint(self) -> rr.BlueprintLike:
-        return rrb.Blueprint(
-            rrb.Horizontal(
-                contents=[
-                    rrb.Spatial3DView(origin="/map", name="3D World"),
-                    rrb.Tabs(contents=[
-                        rrb.TimeSeriesView(
-                            origin="uncertainty/position",
-                            name="Uncertainty Position (X/Y/Z)"
-                        ),
-                        rrb.TimeSeriesView(
-                            origin="uncertainty/orientation",
-                            name="Uncertainty Orientation (Roll/Pitch/Yaw)"
-                        ),
-                    ])
-                ]
+    def initialize_blueprint(self) -> rrb.BlueprintLike:
+        top_row = [
+            rrb.Spatial3DView(origin="/map", name="3D (LiDAR / map)"),
+        ]
+        # Keep the RGB panel even when RERUN_CAMERA_TOPIC is off (LiDAR-only bags); the view
+        # stays empty until a matching Image topic is enabled. Use RERUN_HIDE_RGB_PANEL=1 to drop it.
+        if not _hide_rgb_panel:
+            top_row.append(
+                rrb.Spatial2DView(origin="/map/pinhole/camera", name="RGB (camera)"),
             )
+        top_row.append(
+            rrb.Tabs(
+                contents=[
+                    rrb.TimeSeriesView(
+                        origin="uncertainty/position",
+                        name="Uncertainty Position (X/Y/Z)",
+                    ),
+                    rrb.TimeSeriesView(
+                        origin="uncertainty/orientation",
+                        name="Uncertainty Orientation (Roll/Pitch/Yaw)",
+                    ),
+                ],
+            ),
         )
+        return rrb.Blueprint(rrb.Horizontal(contents=top_row))
         
     def downsample_pointcloud(self, points, colors):
         """Downsample pointcloud using random sampling and/or voxel grid.
@@ -191,7 +226,7 @@ class RosRerunVisualizer(Node):
     def pointcloud_callback(self, points: PointCloud2) -> None:
         """Log a `PointCloud2` with `log_points`."""
         time = Time.from_msg(points.header.stamp)
-        rr.set_time_nanos("ros_time", time.nanoseconds)
+        rr.set_time("ros_time", timestamp=time.nanoseconds * 1e-9)
 
         pts = point_cloud2.read_points(points, field_names=["x", "y", "z"], skip_nans=True)
         points.fields = [
@@ -224,7 +259,7 @@ class RosRerunVisualizer(Node):
     def odometry_callback(self, msg):
         """Callback for Odometry messages."""
         time = Time.from_msg(msg.header.stamp)
-        rr.set_time_nanos("ros_time", time.nanoseconds)
+        rr.set_time("ros_time", timestamp=time.nanoseconds * 1e-9)
         self.path_poses.append(msg.pose.pose)
         
         if self.path_poses:
@@ -256,41 +291,54 @@ class RosRerunVisualizer(Node):
     def stats_callback(self, msg: OptimizationStats):
         """Callback for visualizing optimization uncertainty stats."""
         time = Time.from_msg(msg.header.stamp)
-        rr.set_time_nanos("ros_time", time.nanoseconds)
+        rr.set_time("ros_time", timestamp=time.nanoseconds * 1e-9)
 
-        rr.log("uncertainty/position/x", rr.Scalar(msg.uncertainty_x))
-        rr.log("uncertainty/position/y", rr.Scalar(msg.uncertainty_y))
-        rr.log("uncertainty/position/z", rr.Scalar(msg.uncertainty_z))
+        rr.log("uncertainty/position/x", rr.Scalars([float(msg.uncertainty_x)]))
+        rr.log("uncertainty/position/y", rr.Scalars([float(msg.uncertainty_y)]))
+        rr.log("uncertainty/position/z", rr.Scalars([float(msg.uncertainty_z)]))
 
-        rr.log("uncertainty/orientation/roll", rr.Scalar(msg.uncertainty_roll))
-        rr.log("uncertainty/orientation/pitch", rr.Scalar(msg.uncertainty_pitch))
-        rr.log("uncertainty/orientation/yaw", rr.Scalar(msg.uncertainty_yaw))
+        rr.log("uncertainty/orientation/roll", rr.Scalars([float(msg.uncertainty_roll)]))
+        rr.log("uncertainty/orientation/pitch", rr.Scalars([float(msg.uncertainty_pitch)]))
+        rr.log("uncertainty/orientation/yaw", rr.Scalars([float(msg.uncertainty_yaw)]))
 
     
     def image_callback(self, msg):
         """Callback for camera image messages."""
+        time = Time.from_msg(msg.header.stamp)
+        rr.set_time("ros_time", timestamp=time.nanoseconds * 1e-9)
+
         timestamp_sec = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
-        
         if self.first_timestamp is None:
             self.first_timestamp = timestamp_sec
-            self.current_time = 0.001  
+            self.current_time = 0.001
         else:
             new_time = timestamp_sec - self.first_timestamp
             if new_time <= self.current_time:
-                new_time = self.current_time + 0.001  
+                new_time = self.current_time + 0.001
             self.current_time = new_time
-        
+
         try:
             if not self.in_visualization:
                 self.in_visualization = True
                 self.visualizer.next_frame(self.current_time)
-                
-                cv_image = self.bridge.imgmsg_to_cv2(msg, desired_encoding='rgb8')
-                
-                rgb_tensor = torch.from_numpy(cv_image).permute(2, 0, 1).contiguous()
-                
+                # Keep the same timeline as point cloud / odometry (do not rely on stable_time).
+                rr.set_time("ros_time", timestamp=time.nanoseconds * 1e-9)
+
+                enc = (msg.encoding or "").lower()
+                h, w = int(msg.height), int(msg.width)
+                step = int(msg.step) if msg.step else w * 3
+                buf = np.frombuffer(msg.data, dtype=np.uint8)
+                arr = buf.reshape((h, step))
+                rgb = arr[:, : w * 3].reshape((h, w, 3))
+                if "bgr" in enc or enc == "bgr8":
+                    cv_image = cv2.cvtColor(rgb, cv2.COLOR_BGR2RGB)
+                else:
+                    cv_image = rgb
+
+                # HWC uint8 — rr.Image expects row-major HWC, not CHW torch tensors.
+                rgb_tensor = torch.from_numpy(cv_image).contiguous()
                 self.visualizer._log_rgb_image(rgb_tensor, layer="camera")
-                
+
                 self.in_visualization = False
         except Exception as e:
             self.get_logger().error(f"Error in image visualization: {str(e)}")
@@ -298,19 +346,32 @@ class RosRerunVisualizer(Node):
     
 def main(args=None):
     rclpy.init(args=args)
-    ros_rerun_visualizer = RosRerunVisualizer()
-    
-    ros_rerun_visualizer.print_topic_info()
-    
+    ros_rerun_visualizer = None
     try:
+        ros_rerun_visualizer = RosRerunVisualizer()
+        ros_rerun_visualizer.print_topic_info()
         rclpy.spin(ros_rerun_visualizer)
     except KeyboardInterrupt:
         pass
     except Exception as e:
         print(f"Error during execution: {str(e)}")
     finally:
-        ros_rerun_visualizer.destroy_node()
-        rclpy.shutdown()
+        if ros_rerun_visualizer is not None:
+            try:
+                ros_rerun_visualizer.destroy_node()
+            except Exception:
+                pass
+        if rclpy.ok():
+            try:
+                rclpy.shutdown()
+            except Exception:
+                pass
+        if os.environ.get("RERUN_SAVE_RRD", "").strip():
+            try:
+                rr.disconnect()
+                print("[Rerun] Flushed recording (rr.disconnect)", flush=True)
+            except Exception:
+                pass
 
 if __name__ == "__main__":
     main()
