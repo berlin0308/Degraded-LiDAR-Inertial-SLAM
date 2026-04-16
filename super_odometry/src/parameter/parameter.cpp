@@ -285,7 +285,7 @@ bool readGlobalparam(rclcpp::Node::SharedPtr node)
 {
     node->declare_parameter<std::string>("imu_topic","imu/data");
     node->declare_parameter<std::string>("laser_topic","velodyne_points");
-    node->declare_parameter<std::string>("odom_topic","integrated_to_init");
+    node->declare_parameter<std::string>("odom_topic","laser_odometry");
     node->declare_parameter<std::string>("depthup_topic","/rs_up/depth/cloud_filtered");
     node->declare_parameter<std::string>("depthdown_topic","/rs_down/depth/cloud_filtered");
     node->declare_parameter<std::string>("world_frame", "sensor_init");

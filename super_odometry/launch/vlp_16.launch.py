@@ -31,7 +31,7 @@ def generate_launch_description():
     )
     odom_topic_arg = DeclareLaunchArgument(
         "odom_topic",
-        default_value="integrated_to_init"
+        default_value="laser_odometry"
     )
     world_frame_arg = DeclareLaunchArgument(
         "world_frame",
@@ -59,6 +59,7 @@ def generate_launch_description():
         },
         parameters=[LaunchConfiguration("config_file"),
             { "calibration_file": LaunchConfiguration("calibration_file"),
+              "odom_topic": LaunchConfiguration("odom_topic"),
         }],
     )
 
@@ -71,11 +72,9 @@ def generate_launch_description():
         },
         parameters=[LaunchConfiguration("config_file"),
             { "calibration_file": LaunchConfiguration("calibration_file"),
-             "map_dir": os.path.join(home_directory, "/path/to/your/pcd"),
+              "odom_topic": LaunchConfiguration("odom_topic"),
+              "map_dir": os.path.join(home_directory, "/path/to/your/pcd"),
         }],
-        remappings=[
-            ("laser_odom_to_init", LaunchConfiguration("odom_topic")),
-        ]
     )
 
     imu_preintegration_node = Node(
@@ -86,7 +85,8 @@ def generate_launch_description():
             "stderr": "screen",
         },
         parameters=[LaunchConfiguration("config_file"),
-            { "calibration_file": LaunchConfiguration("calibration_file")
+            { "calibration_file": LaunchConfiguration("calibration_file"),
+              "odom_topic": LaunchConfiguration("odom_topic"),
         }],
     )
 

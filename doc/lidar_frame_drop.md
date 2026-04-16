@@ -1,10 +1,10 @@
 ## Dropped LiDAR Frames Experiment
 
-To test how reduced LiDAR frame rate affects the final output, use the relay script at `/root/ros2_ws/src/SuperOdom/script/drop_lidar_frames.py`.
+To test how reduced LiDAR frame rate affects the final output, use the relay script at `/root/ros2_ws/src/superodom/script/drop_lidar_frames.py`.
 
 It subscribes to `/velodyne_points`, drops some frames, and republishes the survivors to `/velodyne_points_dropped`.
 
-Use the alternate config file `/root/ros2_ws/src/SuperOdom/super_odometry/config/vlp_16_dropped.yaml`, which points `super_odometry` at `/velodyne_points_dropped`.
+Use the alternate config file `/root/ros2_ws/src/superodom/super_odometry/config/vlp_16_dropped.yaml`, which points `super_odometry` at `/velodyne_points_dropped`.
 
 Run SuperOdometry using the following command:
 
@@ -12,7 +12,7 @@ Run SuperOdometry using the following command:
 docker exec --privileged -it superodom-ros2 /bin/bash
 source /opt/ros/humble/setup.bash
 source /root/ros2_ws/install/setup.bash
-ros2 launch super_odometry vlp_16.launch.py config_file:=/root/ros2_ws/src/SuperOdom/super_odometry/config/vlp_16_dropped.yaml
+ros2 launch super_odometry vlp_16.launch.py config_file:=/root/ros2_ws/src/superodom/super_odometry/config/vlp_16_dropped.yaml
 ```
 
 Start the LiDAR frame-drop relay in a new bash window:
@@ -23,7 +23,7 @@ source /opt/ros/humble/setup.bash
 source /root/ros2_ws/install/setup.bash
 export LIDAR_KEEP_EVERY_N=1
 export LIDAR_DROP_PROBABILITY=0.7
-python3 /root/ros2_ws/src/SuperOdom/script/drop_lidar_frames.py
+python3 /root/ros2_ws/src/superodom/script/drop_lidar_frames.py
 ```
 
 Interpretation:
@@ -80,7 +80,7 @@ source /opt/ros/humble/setup.bash
 source /root/ros2_ws/install/setup.bash
 export RERUN_GRPC_URL=rerun+http://127.0.0.1:9876/proxy
 export RERUN_SAVE_PATH=/root/data/rerun_runs/vlp16_demo.rrd
-cd /root/ros2_ws/src/SuperOdom/script/visualizers
+cd /root/ros2_ws/src/superodom/script/visualizers
 python3 rerun_visualizer.py
 ```
 
@@ -119,4 +119,3 @@ rerun rerun+http://localhost:9877/proxy
 ```
 
 Do not use `Add Server Space` for this workflow. That UI expects a Rerun HTTP server/catalog endpoint, not the SDK gRPC log stream exposed by `rr.serve_grpc`.
-
