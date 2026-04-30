@@ -288,8 +288,25 @@ namespace super_odometry {
                 imuIntegratorOpt_->predict(prevState_, prevBias_);
         auto diff  = curPose.translation() - propState_.pose().translation();
 
+        // ICP-fitness-triggered covariance scaling.
+        // fitness=1 → full trust (no inflation). fitness→0 → up to 10× inflation.
+        // Fitness is set by laserMapping via odomAftMapped.pose.covariance[1].
+        auto scaledCorrectionNoise = correctionNoise;
+#ifdef ADAPTIVE_COV
+        {
+            constexpr float FITNESS_THRESHOLD = 0.7f;  // below this → inflate
+            constexpr double MAX_SCALE = 10.0;
+            if (last_icp_fitness < FITNESS_THRESHOLD && last_icp_fitness >= 0.0f) {
+                double t = static_cast<double>(FITNESS_THRESHOLD - last_icp_fitness)
+                           / FITNESS_THRESHOLD;              // 0→1 as fitness→0
+                double scale = 1.0 + (MAX_SCALE - 1.0) * t; // 1× to 10×
+                scaledCorrectionNoise = gtsam::noiseModel::Isotropic::Sigma(
+                    6, config_.lidar_correction_noise * scale);
+            }
+        }
+#endif
         gtsam::PriorFactor<gtsam::Pose3> pose_factor(X(key), curPose,
-                                                     correctionNoise);
+                                                     scaledCorrectionNoise);
         graphFactors.add(pose_factor);
                 // add imu factor to graph
         
@@ -424,6 +441,8 @@ namespace super_odometry {
 
         if (imuQueOpt.empty())
             return;
+
+        last_icp_fitness = static_cast<float>(odomMsg->pose.covariance[1]);
 
         float p_x = odomMsg->pose.pose.position.x;
         float p_y = odomMsg->pose.pose.position.y;

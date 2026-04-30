@@ -191,6 +191,7 @@ namespace super_odometry {
 
         double first_imu_time_stamp;
         double last_processed_lidar_time = -1;
+        float last_icp_fitness = 1.0f;  // from laserMapping via covariance[1]; 1=good, 0=bad
         double lastImuT_imu = -1;
         double lastImuT_opt = -1;
         int key = 1;

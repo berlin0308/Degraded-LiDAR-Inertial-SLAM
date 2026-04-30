@@ -1,0 +1,322 @@
+<?xml version="1.0" ?>
+<sdf version="1.8">
+  <world name="smoke_room">
+
+    <physics name="1ms" type="ignored">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+
+    <plugin filename="libignition-gazebo6-physics-system.so"
+            name="ignition::gazebo::systems::Physics"/>
+    <plugin filename="libignition-gazebo6-sensors-system.so"
+            name="ignition::gazebo::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    <plugin filename="libignition-gazebo6-scene-broadcaster-system.so"
+            name="ignition::gazebo::systems::SceneBroadcaster"/>
+    <plugin filename="libignition-gazebo6-user-commands-system.so"
+            name="ignition::gazebo::systems::UserCommands"/>
+    <plugin filename="libignition-gazebo6-particle-emitter2-system.so"
+            name="ignition::gazebo::systems::ParticleEmitter2"/>
+    <plugin filename="libignition-gazebo6-imu-system.so"
+            name="ignition::gazebo::systems::Imu"/>
+
+    <!-- Lighting -->
+    <light type="directional" name="sun">
+      <cast_shadows>true</cast_shadows>
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>0.8 0.8 0.8 1</diffuse>
+      <specular>0.2 0.2 0.2 1</specular>
+      <direction>-0.5 0.1 -0.9</direction>
+    </light>
+
+    <!-- Ground plane -->
+    <model name="ground_plane">
+      <static>true</static>
+      <link name="link">
+        <collision name="collision">
+          <geometry><plane><normal>0 0 1</normal></plane></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><plane><normal>0 0 1</normal><size>20 20</size></plane></geometry>
+          <material><ambient>0.8 0.8 0.8 1</ambient></material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- Room walls (10m x 10m) -->
+    <model name="wall_north">
+      <static>true</static>
+      <pose>0 5 1.5 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry><box><size>10 0.2 3</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>10 0.2 3</size></box></geometry>
+          <material><ambient>0.9 0.9 0.9 1</ambient></material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="wall_south">
+      <static>true</static>
+      <pose>0 -5 1.5 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry><box><size>10 0.2 3</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>10 0.2 3</size></box></geometry>
+          <material><ambient>0.9 0.9 0.9 1</ambient></material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="wall_east">
+      <static>true</static>
+      <pose>5 0 1.5 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry><box><size>0.2 10 3</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>0.2 10 3</size></box></geometry>
+          <material><ambient>0.9 0.9 0.9 1</ambient></material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="wall_west">
+      <static>true</static>
+      <pose>-5 0 1.5 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry><box><size>0.2 10 3</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>0.2 10 3</size></box></geometry>
+          <material><ambient>0.9 0.9 0.9 1</ambient></material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- Obstacles for LiDAR to track -->
+    <model name="box1">
+      <static>true</static>
+      <pose>2 2 0.5 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry><box><size>0.5 0.5 1</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>0.5 0.5 1</size></box></geometry>
+          <material><ambient>0.4 0.2 0.1 1</ambient></material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="box2">
+      <static>true</static>
+      <pose>-2 3 0.5 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry><box><size>0.5 0.5 1</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>0.5 0.5 1</size></box></geometry>
+          <material><ambient>0.2 0.4 0.1 1</ambient></material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="box3">
+      <static>true</static>
+      <pose>3 -2 0.5 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry><box><size>0.5 0.5 1</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>0.5 0.5 1</size></box></geometry>
+          <material><ambient>0.1 0.2 0.4 1</ambient></material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- ===== SMOKE EMITTER ===== -->
+    <!-- Emitter centered in room, spawn volume fills wall-to-wall (9.5x9.5m) and floor-to-ceiling (3m) -->
+    <model name="smoke_emitter">
+      <static>true</static>
+      <pose>0 0 1.5 0 0 0</pose>
+      <link name="link">
+        <particle_emitter name="smoke" type="box">
+          <emitting>true</emitting>
+          <topic>/smoke_toggle_cmd</topic>
+          <!-- walls at ±5m, 0.2m thick → interior is ±4.9m = 9.8m span, ceiling at z=3.0 -->
+          <size>9.8 9.8 3.0</size>
+          <!-- Larger particles = more visible haze in RGB -->
+          <particle_size>0.5 0.5 0.5</particle_size>
+          <!-- Short lifetime so room clears fast when emitter turns OFF -->
+          <lifetime>3</lifetime>
+          <min_velocity>0.0</min_velocity>
+          <max_velocity>0.02</max_velocity>
+          <scale_rate>0.05</scale_rate>
+          <!-- High rate = dense enough to visibly obscure camera -->
+          <rate>500</rate>
+          <!-- 0.8 = strong LiDAR scattering, creates many false returns -->
+          <particle_scatter_ratio>0.8</particle_scatter_ratio>
+          <!-- High alpha = clearly visible fog in RGB camera -->
+          <color_start>0.9 0.9 0.9 0.6</color_start>
+          <color_end>0.8 0.8 0.8 0.3</color_end>
+        </particle_emitter>
+      </link>
+    </model>
+
+    <!-- ===== ROBOT ===== -->
+    <model name="slam_robot">
+      <pose>-3 0 0.2 0 0 0</pose>
+
+      <link name="base_link">
+        <inertial>
+          <mass>10.0</mass>
+          <inertia><ixx>0.3</ixx><iyy>0.3</iyy><izz>0.3</izz></inertia>
+        </inertial>
+        <collision name="collision">
+          <geometry><box><size>0.5 0.4 0.2</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>0.5 0.4 0.2</size></box></geometry>
+          <material><ambient>0.2 0.2 0.8 1</ambient></material>
+        </visual>
+      </link>
+
+      <link name="left_wheel">
+        <pose>0 0.22 -0.1 1.5707 0 0</pose>
+        <inertial><mass>1.0</mass><inertia><ixx>0.01</ixx><iyy>0.01</iyy><izz>0.01</izz></inertia></inertial>
+        <collision name="collision">
+          <geometry><cylinder><radius>0.1</radius><length>0.05</length></cylinder></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><cylinder><radius>0.1</radius><length>0.05</length></cylinder></geometry>
+          <material><ambient>0.1 0.1 0.1 1</ambient></material>
+        </visual>
+      </link>
+
+      <link name="right_wheel">
+        <pose>0 -0.22 -0.1 1.5707 0 0</pose>
+        <inertial><mass>1.0</mass><inertia><ixx>0.01</ixx><iyy>0.01</iyy><izz>0.01</izz></inertia></inertial>
+        <collision name="collision">
+          <geometry><cylinder><radius>0.1</radius><length>0.05</length></cylinder></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><cylinder><radius>0.1</radius><length>0.05</length></cylinder></geometry>
+          <material><ambient>0.1 0.1 0.1 1</ambient></material>
+        </visual>
+      </link>
+
+      <joint name="left_wheel_joint" type="revolute">
+        <parent>base_link</parent><child>left_wheel</child>
+        <axis><xyz>0 0 1</xyz></axis>
+      </joint>
+
+      <joint name="right_wheel_joint" type="revolute">
+        <parent>base_link</parent><child>right_wheel</child>
+        <axis><xyz>0 0 1</xyz></axis>
+      </joint>
+
+      <!-- IMU — 200Hz, matches SuperOdom requirements -->
+      <link name="imu_link">
+        <pose>0 0 0.1 0 0 0</pose>
+        <inertial><mass>0.01</mass><inertia><ixx>0.00001</ixx><iyy>0.00001</iyy><izz>0.00001</izz></inertia></inertial>
+        <sensor name="imu_sensor" type="imu">
+          <always_on>true</always_on>
+          <update_rate>200</update_rate>
+          <imu>
+            <angular_velocity>
+              <x><noise type="gaussian"><mean>0</mean><stddev>0.009</stddev></noise></x>
+              <y><noise type="gaussian"><mean>0</mean><stddev>0.009</stddev></noise></y>
+              <z><noise type="gaussian"><mean>0</mean><stddev>0.009</stddev></noise></z>
+            </angular_velocity>
+            <linear_acceleration>
+              <x><noise type="gaussian"><mean>0</mean><stddev>0.021</stddev></noise></x>
+              <y><noise type="gaussian"><mean>0</mean><stddev>0.021</stddev></noise></y>
+              <z><noise type="gaussian"><mean>0</mean><stddev>0.021</stddev></noise></z>
+            </linear_acceleration>
+          </imu>
+        </sensor>
+      </link>
+      <joint name="imu_joint" type="fixed">
+        <parent>base_link</parent><child>imu_link</child>
+      </joint>
+
+      <!-- RGB Camera — forward-facing, 20Hz -->
+      <link name="camera_link">
+        <pose>0.26 0 0.1 0 0 0</pose>
+        <inertial><mass>0.01</mass><inertia><ixx>0.00001</ixx><iyy>0.00001</iyy><izz>0.00001</izz></inertia></inertial>
+        <sensor name="camera" type="camera">
+          <always_on>true</always_on>
+          <update_rate>20</update_rate>
+          <camera>
+            <horizontal_fov>1.3962634</horizontal_fov>
+            <image><width>640</width><height>480</height><format>R8G8B8</format></image>
+            <clip><near>0.05</near><far>50</far></clip>
+            <noise><type>gaussian</type><mean>0</mean><stddev>0.007</stddev></noise>
+          </camera>
+        </sensor>
+      </link>
+      <joint name="camera_joint" type="fixed">
+        <parent>base_link</parent><child>camera_link</child>
+      </joint>
+
+      <!-- GPU LiDAR — VLP-16 configuration, 10Hz -->
+      <link name="lidar_link">
+        <pose>0 0 0.25 0 0 0</pose>
+        <inertial><mass>0.1</mass><inertia><ixx>0.0001</ixx><iyy>0.0001</iyy><izz>0.0001</izz></inertia></inertial>
+        <sensor name="gpu_lidar" type="gpu_lidar">
+          <always_on>true</always_on>
+          <update_rate>10</update_rate>
+          <lidar>
+            <scan>
+              <horizontal>
+                <samples>1800</samples>
+                <resolution>1</resolution>
+                <min_angle>-3.14159</min_angle>
+                <max_angle>3.14159</max_angle>
+              </horizontal>
+              <vertical>
+                <samples>16</samples>
+                <resolution>1</resolution>
+                <min_angle>-0.2618</min_angle>
+                <max_angle>0.2618</max_angle>
+              </vertical>
+            </scan>
+            <range>
+              <min>0.1</min>
+              <max>100.0</max>
+              <resolution>0.01</resolution>
+            </range>
+            <noise><type>gaussian</type><mean>0</mean><stddev>0.01</stddev></noise>
+          </lidar>
+        </sensor>
+      </link>
+      <joint name="lidar_joint" type="fixed">
+        <parent>base_link</parent><child>lidar_link</child>
+      </joint>
+
+      <!-- Differential drive -->
+      <plugin filename="libignition-gazebo6-diff-drive-system.so"
+              name="ignition::gazebo::systems::DiffDrive">
+        <left_joint>left_wheel_joint</left_joint>
+        <right_joint>right_wheel_joint</right_joint>
+        <wheel_separation>0.44</wheel_separation>
+        <wheel_radius>0.1</wheel_radius>
+        <odom_publish_frequency>50</odom_publish_frequency>
+        <topic>cmd_vel</topic>
+      </plugin>
+
+    </model>
+
+  </world>
+</sdf>

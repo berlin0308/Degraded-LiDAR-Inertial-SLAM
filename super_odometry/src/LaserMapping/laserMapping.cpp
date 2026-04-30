@@ -565,6 +565,7 @@ return PredictionSource::CONSTANT_VELOCITY;
         } else {
             odomAftMapped.pose.covariance[0] = 0;
         }
+        odomAftMapped.pose.covariance[1] = slam.icp_fitness;
 
         rclcpp::Time pub_time = rclcpp::Clock{RCL_ROS_TIME}.now(); //PARV_TODO - find how to syncrynoise this with rosbag time
         pubOdomAftMapped->publish(odomAftMapped);

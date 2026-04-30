@@ -161,7 +161,16 @@ namespace super_odometry {
     void LidarSLAM::performPostOptimizationProcessing(double timeLaserOdometry, TicToc &t_opt, super_odometry_msgs::msg::OptimizationStats &stats) {
         // Apply manual yaw correction
         MannualYawCorrection();
-        
+
+        // Compute ICP fitness: fraction of plane features successfully matched
+        {
+            int n_success = MatchRejectionHistogramPlane[MatchingResult::SUCCESS];
+            int n_total = 0;
+            for (int i = 0; i < MatchingResult::nRejectionCauses; ++i)
+                n_total += MatchRejectionHistogramPlane[i];
+            icp_fitness = (n_total > 0) ? static_cast<float>(n_success) / n_total : 1.0f;
+        }
+
         // Update statistics
         updateOptimizationStats(t_opt, stats);
         

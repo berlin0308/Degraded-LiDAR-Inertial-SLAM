@@ -264,6 +264,7 @@ namespace super_odometry {
         bool bInitialization = false;
         bool isDegenerate = false;
         bool save_ply = false;
+        float icp_fitness = 1.0f;  // fraction of surf features matched successfully [0,1]
 
         UndistortionMode Undistortion = UndistortionMode::NONE;
         std::array<std::atomic_int, Feature_observability::nFeatureObs> PlaneFeatureHistogramObs;
